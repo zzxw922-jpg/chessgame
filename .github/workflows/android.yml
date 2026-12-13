@@ -16,7 +16,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extract chess project
-        run: unzip -o chess_android_build_package.zip -d .
+        run: |
+          unzip -o chess_android_build_package.zip -d .
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -36,7 +37,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install buildozer==1.5.0 cython==0.29.36
 
-      - name: Configure Android compatibility
+      - name: Configure Android
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -44,19 +45,29 @@ jobs:
 
           p = Path("buildozer.spec")
           if not p.exists():
-              raise SystemExit("buildozer.spec not found")
+              raise SystemExit("ERROR: buildozer.spec not found")
 
           s = p.read_text()
 
+          match = re.search(r"(?m)^requirements\s*=\s*(.*)$", s)
+          if not match:
+              raise SystemExit("ERROR: requirements not found")
+
+          req = match.group(1).strip()
+          req = re.sub(r"(?<![A-Za-z0-9_-])hostpython3==[^,\s]+,?", "", req)
+          req = re.sub(r",+", ",", req).strip(",")
+
+          if "python3==" not in req:
+              req = "python3==3.10.12," + req
+
+          req = req.replace(
+              "python3==3.10.12",
+              "python3==3.10.12,hostpython3==3.10.12"
+          )
+
           s = re.sub(
-              r"(?m)^(\s*requirements\s*=\s*)(.*)$",
-              lambda m: m.group(1) + (
-                  m.group(2) if "hostpython3==" in m.group(2)
-                  else m.group(2).replace(
-                      "python3==3.10.12",
-                      "python3==3.10.12,hostpython3==3.10.12"
-                  )
-              ),
+              r"(?m)^requirements\s*=.*$",
+              "requirements = " + req,
               s,
               count=1
           )
@@ -68,14 +79,12 @@ jobs:
               s += "\n" + archs + "\n"
 
           p.write_text(s)
-          print("Android architectures configured.")
+          print("Android configuration completed.")
+          print("Requirements:", req)
           PY
 
-      - name: Clean old build
-        run: buildozer android clean
-
       - name: Build APK
-        run: buildozer android debug
+        run: buildozer -v android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
