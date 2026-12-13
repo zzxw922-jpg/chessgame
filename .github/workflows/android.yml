@@ -1,5 +1,4 @@
 
-
 name: Build Android APK
 
 on:
@@ -37,6 +36,7 @@ jobs:
           sudo apt-get install -y git zip unzip build-essential autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev automake
           python -m pip install --upgrade pip
           pip install buildozer==1.5.0 cython==0.29.36
+          pip install --upgrade git+https://github.com/kivy/python-for-android.git
 
       - name: Configure Android
         run: |
@@ -84,33 +84,36 @@ jobs:
           print("Android configuration completed.")
           print("Requirements:", req)
           PY
-          
-      - name: Build APK and capture failure
+
+      - name: Build APK and show real error
         run: |
           set +e
           buildozer -v android debug > build.log 2>&1
           RESULT=$?
 
-          python - <<'PY'
-          from pathlib import Path
+          echo "========== REAL ERROR DETAILS =========="
 
-          lines = Path("build.log").read_text(errors="replace").splitlines()
+          LINE=$(grep -n '# Command failed:' build.log | tail -1 | cut -d: -f1)
 
-          keywords = (
-              "error:",
-              "fatal error:",
-              "exception:",
-              "traceback",
-              "failed",
-              "no such file",
-              "cannot find",
-              "undefined reference",
-          )
+          if [ -n "$LINE" ]; then
+            START=$((LINE - 250))
+            if [ "$START" -lt 1 ]; then START=1; fi
+            sed -n "${START},${LINE}p" build.log
+          else
+            tail -n 250 build.log
+          fi
 
-          found = []
-          for i, line in enumerate(lines):
-              if any(k in line.lower() for k in keywords):
-                  found.append(i)
+          exit $RESULT
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-game-apk
+          path: bin/*.apk
+          if-no-files-found: error
+          retention-days: 7
+found.append(i)
 
           print("========== ERROR CONTEXT ==========")
           for i in found[-8:]:
