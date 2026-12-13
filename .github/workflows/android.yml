@@ -1,20 +1,15 @@
-
 name: Build Android APK
-
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-
 permissions:
   contents: read
-
 jobs:
   build:
     name: Build Chess APK
     runs-on: ubuntu-22.04
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,24 +22,20 @@ jobs:
             echo "ERROR: chess_android_build_package.zip not found"
             exit 1
           }
-
       - name: Extract chess project
         run: |
           unzip -o chess_android_build_package.zip -d .
           echo "Project extracted"
           ls -la
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
-
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -52,59 +43,44 @@ jobs:
             git zip unzip build-essential autoconf libtool \
             pkg-config zlib1g-dev libncurses5-dev \
             libncursesw5-dev cmake libffi-dev libssl-dev automake
-
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install buildozer==1.5.0 cython==0.29.36
           pip install --upgrade git+https://github.com/kivy/python-for-android.git
-
       - name: Configure Android
         run: |
           python - <<'PY'
           from pathlib import Path
           import re
-
           p = Path("buildozer.spec")
-
           if not p.exists():
               raise SystemExit("ERROR: buildozer.spec not found")
-
           s = p.read_text()
-
           m = re.search(r"(?m)^requirements\s*=\s*(.*)$", s)
-
           if not m:
               raise SystemExit("ERROR: requirements not found")
-
           req = m.group(1).strip()
-
           req = re.sub(
               r"hostpython3==[^,\s]+,?",
               "",
               req
           )
-
           req = re.sub(r",+", ",", req).strip(",")
-
           if "python3==" not in req:
               req = "python3==3.10.12," + req
-
           req = req.replace(
               "python3==3.10.12",
               "python3==3.10.12,hostpython3==3.10.12",
               1
           )
-
           s = re.sub(
               r"(?m)^requirements\s*=.*$",
               "requirements = " + req,
               s,
               count=1
           )
-
           archs = "android.archs = arm64-v8a, armeabi-v7a"
-
           if re.search(r"(?m)^android\.archs\s*=", s):
               s = re.sub(
                   r"(?m)^android\.archs\s*=.*$",
@@ -113,24 +89,18 @@ jobs:
               )
           else:
               s += "\n" + archs + "\n"
-
           p.write_text(s)
-
           print("Android configuration completed")
           print("Requirements:", req)
           print("Architectures:", archs)
           PY
-
       - name: Build APK
         run: |
           set +e
           buildozer -v android debug > build.log 2>&1
           RESULT=$?
-
           echo "========== BUILD LOG =========="
-
           LINE=$(grep -n '# Command failed:' build.log | tail -1 | cut -d: -f1)
-
           if [ -n "$LINE" ]; then
             START=$((LINE - 250))
             if [ "$START" -lt 1 ]; then
@@ -140,9 +110,7 @@ jobs:
           else
             tail -n 250 build.log
           fi
-
           exit $RESULT
-
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
@@ -150,5 +118,4 @@ jobs:
           name: chess-game-apk
           path: bin/*.apk
           if-no-files-found: error
-          retention-days: 7
-: 7
+          retention-days:7:
