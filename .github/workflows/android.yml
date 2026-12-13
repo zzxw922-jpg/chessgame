@@ -1,4 +1,5 @@
 
+
 name: Build Android APK
 
 on:
@@ -81,21 +82,26 @@ jobs:
 
           p.write_text(s)
           print("Android configuration completed.")
+          print("Requirements:", req)
           PY
 
-      - name: Build APK and show short errors
+      - name: Build APK and show real error
         run: |
           set +e
           buildozer -v android debug > build.log 2>&1
           RESULT=$?
 
-          echo ""
-          echo "========== IMPORTANT ERROR LINES =========="
-          grep -niE "error|exception|traceback|failed|not found" build.log | tail -n 20 || true
+          echo "========== REAL ERROR DETAILS =========="
 
-          echo ""
-          echo "========== LAST 50 LOG LINES =========="
-          tail -n 50 build.log
+          LINE=$(grep -n '# Command failed:' build.log | tail -1 | cut -d: -f1)
+
+          if [ -n "$LINE" ]; then
+            START=$((LINE - 250))
+            if [ "$START" -lt 1 ]; then START=1; fi
+            sed -n "${START},${LINE}p" build.log
+          else
+            tail -n 250 build.log
+          fi
 
           exit $RESULT
 
