@@ -84,17 +84,48 @@ jobs:
           print("Android configuration completed.")
           print("Requirements:", req)
           PY
-      - name: Build APK and find first error
+          
+      - name: Build APK and capture failure
         run: |
           set +e
           buildozer -v android debug > build.log 2>&1
           RESULT=$?
 
-          echo "========== FIRST ERRORS =========="
-          grep -in -B 8 -A 15 -E "Traceback|Error:|ERROR:|Exception:|failed" build.log | head -n 100 || true
+          python - <<'PY'
+          from pathlib import Path
 
-          echo "========== LOG END =========="
-          tail -n 30 build.log
+          lines = Path("build.log").read_text(errors="replace").splitlines()
+
+          keywords = (
+              "error:",
+              "fatal error:",
+              "exception:",
+              "traceback",
+              "failed",
+              "no such file",
+              "cannot find",
+              "undefined reference",
+          )
+
+          found = []
+          for i, line in enumerate(lines):
+              if any(k in line.lower() for k in keywords):
+                  found.append(i)
+
+          print("========== ERROR CONTEXT ==========")
+          for i in found[-8:]:
+              start = max(0, i - 5)
+              end = min(len(lines), i + 12)
+              print(f"\n--- Log lines {start+1}-{end} ---")
+              for j in range(start, end):
+                  print(f"{j+1}: {lines[j]}")
+
+          if not found:
+              print("No matching error keyword found.")
+              print("\n========== LAST 100 LINES ==========")
+              for line in lines[-100:]:
+                  print(line)
+          PY
 
           exit $RESULT
 
