@@ -84,26 +84,20 @@ jobs:
           print("Android configuration completed.")
           print("Requirements:", req)
           PY
-
-      - name: Build APK and show real error
+      - name: Build APK and find first error
         run: |
           set +e
           buildozer -v android debug > build.log 2>&1
           RESULT=$?
 
-          echo "========== REAL ERROR DETAILS =========="
+          echo "========== FIRST ERRORS =========="
+          grep -in -B 8 -A 15 -E "Traceback|Error:|ERROR:|Exception:|failed" build.log | head -n 100 || true
 
-          LINE=$(grep -n '# Command failed:' build.log | tail -1 | cut -d: -f1)
-
-          if [ -n "$LINE" ]; then
-            START=$((LINE - 250))
-            if [ "$START" -lt 1 ]; then START=1; fi
-            sed -n "${START},${LINE}p" build.log
-          else
-            tail -n 250 build.log
-          fi
+          echo "========== LOG END =========="
+          tail -n 30 build.log
 
           exit $RESULT
+
 
       - name: Upload APK
         if: success()
