@@ -16,8 +16,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extract chess project
-        run: |
-          unzip -o chess_android_build_package.zip -d .
+        run: unzip -o chess_android_build_package.zip -d .
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -37,17 +36,43 @@ jobs:
           python -m pip install --upgrade pip
           pip install buildozer==1.5.0 cython==0.29.36
 
-      - name: Fix Python version mismatch
+      - name: Configure Android compatibility
         run: |
-          if [ ! -f buildozer.spec ]; then
-            echo "ERROR: buildozer.spec not found"
-            exit 1
-          fi
+          python - <<'PY'
+          from pathlib import Path
+          import re
 
-          sed -i 's/python3==3.10.12/python3==3.10.12,hostpython3==3.10.12/' buildozer.spec
+          p = Path("buildozer.spec")
+          if not p.exists():
+              raise SystemExit("buildozer.spec not found")
 
-          echo "Updated requirements:"
-          grep -n 'requirements' buildozer.spec
+          s = p.read_text()
+
+          s = re.sub(
+              r"(?m)^(\s*requirements\s*=\s*)(.*)$",
+              lambda m: m.group(1) + (
+                  m.group(2) if "hostpython3==" in m.group(2)
+                  else m.group(2).replace(
+                      "python3==3.10.12",
+                      "python3==3.10.12,hostpython3==3.10.12"
+                  )
+              ),
+              s,
+              count=1
+          )
+
+          archs = "android.archs = arm64-v8a, armeabi-v7a"
+          if re.search(r"(?m)^android\.archs\s*=", s):
+              s = re.sub(r"(?m)^android\.archs\s*=.*$", archs, s)
+          else:
+              s += "\n" + archs + "\n"
+
+          p.write_text(s)
+          print("Android architectures configured.")
+          PY
+
+      - name: Clean old build
+        run: buildozer android clean
 
       - name: Build APK
         run: buildozer android debug
